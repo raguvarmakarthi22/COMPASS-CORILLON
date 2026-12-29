@@ -114,6 +114,9 @@
     shake: 0,
     chimesRung: 0,
     firstHintDismissed: false,
+    chordWindow: 5.5,
+    chordTimer: 0,
+    activePitchSet: [],
     dashActive: false,
     invuln: 0,
     player: {
@@ -295,6 +298,8 @@
     state.declination = chart.declBase;
     state.declTarget = chart.declBase;
     state.declTimer = 4.5;
+    state.chordTimer = 0;
+    state.activePitchSet = [];
     state.rings = [];
     state.particles = [];
     showToast(`CHART ${index + 1}: ${chart.name.toUpperCase()}`, 2.0);
@@ -349,15 +354,27 @@
     for (const b of state.buoys) {
       const dist = Math.hypot(b.x - p.x, b.y - p.y);
       if (dist <= 135) {
+        if (b.active) continue; // Ignore already-struck bell in the current chord window
         if (b.tone === p.tone && neededTone === b.tone && !state.gate.open) {
           hitAny = true;
           b.active = true;
           state.firstHintDismissed = true;
-          state.gate.progress += 1;
+          if (!state.activePitchSet.includes(b.tone)) {
+            state.activePitchSet.push(b.tone);
+          }
+          state.chordTimer = state.chordWindow;
+          state.gate.progress = state.activePitchSet.length;
           spawnParticles(b.x, b.y, TONES[b.tone].color, 18, 160);
           playBell(TONES[b.tone].freq * 1.25, 0.65, 0.15);
-          if (state.gate.progress >= state.gate.chord.length) {
+
+          // Compare active pitch set with the gate engraving
+          const engravingMatched =
+            state.activePitchSet.length >= state.gate.chord.length &&
+            state.gate.chord.every((toneId, idx) => state.activePitchSet[idx] === toneId);
+
+          if (engravingMatched) {
             state.gate.open = true;
+            state.chordTimer = 0;
             showToast("ACOUSTIC GATE UNLOCKED", 2.0);
             playChordFanfare();
             spawnParticles(state.gate.x + state.gate.w / 2, H / 2, "#f2cf7e", 34, 210);
@@ -413,6 +430,20 @@
     if (state.invuln > 0) state.invuln = Math.max(0, state.invuln - dt);
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 18);
     if (state.toast.timer > 0) state.toast.timer = Math.max(0, state.toast.timer - dt);
+
+    // Chord window countdown inside update(): reset incomplete chord if timer expires
+    if (!state.gate.open && state.chordTimer > 0) {
+      state.chordTimer = Math.max(0, state.chordTimer - dt);
+      if (state.chordTimer === 0 && state.activePitchSet.length > 0) {
+        state.activePitchSet = [];
+        state.gate.progress = 0;
+        for (const b of state.buoys) {
+          b.active = false;
+          b.state = "idle";
+        }
+        showToast("CHORD WINDOW FADED — STRIKE AGAIN", 1.5);
+      }
+    }
 
     // Shifting magnetic declination (stays calm on starter chart)
     const chart = CHARTS[state.chartIndex];
@@ -941,6 +972,19 @@
       ctx.textBaseline = "middle";
       ctx.fillText(t.label, cx, cy + 0.5);
     });
+
+    // Chord window bar above tone dock while active
+    if (!state.gate.open && state.chordTimer > 0) {
+      const ratio = Math.max(0, Math.min(1, state.chordTimer / state.chordWindow));
+      const bw = 180;
+      const bx = (W - bw) / 2;
+      const by = dy - 10;
+      ctx.fillStyle = "rgba(8, 24, 30, 0.85)";
+      ctx.fillRect(bx, by, bw, 4);
+      ctx.fillStyle = ratio > 0.3 ? "#f2cf7e" : "#e87a64";
+      ctx.fillRect(bx, by, bw * ratio, 4);
+    }
+
     ctx.restore();
   }
 
