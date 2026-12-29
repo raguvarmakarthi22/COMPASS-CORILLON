@@ -23,6 +23,7 @@
   const startOverlay = document.getElementById("startOverlay");
   const endOverlay = document.getElementById("endOverlay");
   const startBtn = document.getElementById("startBtn");
+  const nextBtn = document.getElementById("nextBtn");
   const restartBtn = document.getElementById("restartBtn");
   const endCrest = document.getElementById("endCrest");
   const endTitle = document.getElementById("endTitle");
@@ -321,8 +322,26 @@
     playChordFanfare();
   }
 
+  function finishChartClear() {
+    state.mode = "chartclear";
+    clearHeldInput();
+    state.rings = [];
+    state.particles = [];
+    state.chordTimer = 0;
+    endCrest.textContent = "✦";
+    endTitle.textContent = state.chartIndex === 0 ? "TUTORIAL COMPLETE" : `CHART ${state.chartIndex + 1} COMPLETE`;
+    endMessage.textContent = `Calm route mastered. Ready for ${CHARTS[state.chartIndex + 1].name} — active shifting declination storms ahead.`;
+    endStats.textContent = `TIME: ${state.elapsed.toFixed(1)}s  •  CHIMES: ${state.chimesRung}  •  NEXT: CHART ${state.chartIndex + 2}/${CHARTS.length}`;
+    if (nextBtn) nextBtn.style.display = "inline-block";
+    restartBtn.textContent = "REPLAY CHART";
+    endOverlay.classList.add("visible");
+  }
+
   function finishGame(victory) {
     state.mode = victory ? "victory" : "gameover";
+    clearHeldInput();
+    if (nextBtn) nextBtn.style.display = "none";
+    restartBtn.textContent = "SAIL AGAIN";
     endCrest.textContent = victory ? "✦" : "⚠";
     endTitle.textContent = victory ? "VOYAGE COMPLETE" : "RIG DISABLED";
     endMessage.textContent = victory
@@ -616,7 +635,8 @@
     ) {
       if (state.chartIndex + 1 < CHARTS.length) {
         playChordFanfare();
-        loadChart(state.chartIndex + 1);
+        finishChartClear();
+        return;
       } else {
         playChordFanfare();
         finishGame(true);
@@ -1157,7 +1177,31 @@
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
   startBtn.addEventListener("click", startGame);
-  restartBtn.addEventListener("click", startGame);
+  if (nextBtn) {
+    nextBtn.addEventListener("click", () => {
+      ensureAudio();
+      endOverlay.classList.remove("visible");
+      nextBtn.style.display = "none";
+      restartBtn.textContent = "SAIL AGAIN";
+      clearHeldInput();
+      state.mode = "playing";
+      loadChart(state.chartIndex + 1);
+      playChordFanfare();
+    });
+  }
+  restartBtn.addEventListener("click", () => {
+    if (state.mode === "chartclear") {
+      ensureAudio();
+      endOverlay.classList.remove("visible");
+      if (nextBtn) nextBtn.style.display = "none";
+      restartBtn.textContent = "SAIL AGAIN";
+      clearHeldInput();
+      state.mode = "playing";
+      loadChart(state.chartIndex);
+    } else {
+      startGame();
+    }
+  });
   if (retryBarBtn) {
     retryBarBtn.addEventListener("click", () => {
       ensureAudio();

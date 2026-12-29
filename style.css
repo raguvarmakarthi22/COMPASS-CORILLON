@@ -337,6 +337,13 @@ kbd {
   font-weight: 600;
 }
 
+.overlay-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .primary-btn {
   padding: 12px 28px;
   border-radius: 999px;
