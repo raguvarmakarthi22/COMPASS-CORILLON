@@ -308,9 +308,15 @@
       state: "idle", // idle | selected | completed
       reset: { x: c.x, y: c.y, taken: false, respawn: 0, state: "idle" }
     }));
-    state.storms = chart.storms.map((s) => ({
+    state.storms = chart.storms.map((s, idx) => ({
       ...s,
-      phase: Math.random() * Math.PI * 2
+      phase: 0,
+      baseAngle: s.angle,
+      cycleState: "warning", // warning -> active -> recovery
+      cycleTimer: idx * 0.4,
+      warningDur: 1.4,
+      activeDur: 3.2,
+      recoveryDur: 2.2
     }));
 
     state.declination = chart.declBase;
@@ -606,10 +612,26 @@
       }
     }
 
-    // Update shifting declination storms
+    // Update shifting declination storms (warning -> active -> recovery cycle)
     for (const s of state.storms) {
       s.phase += dt * s.speed;
-      s.angle += dt * (s.shiftRate + state.declination * 0.008);
+      s.cycleTimer += dt;
+
+      if (s.cycleState === "warning" && s.cycleTimer >= s.warningDur) {
+        s.cycleState = "active";
+        s.cycleTimer = 0;
+      } else if (s.cycleState === "active" && s.cycleTimer >= s.activeDur) {
+        s.cycleState = "recovery";
+        s.cycleTimer = 0;
+      } else if (s.cycleState === "recovery" && s.cycleTimer >= s.recoveryDur) {
+        s.cycleState = "warning";
+        s.cycleTimer = 0;
+      }
+
+      const angleFactor = s.cycleState === "active" ? 1.0 : s.cycleState === "warning" ? 0.35 : 0.15;
+      s.angle += dt * (s.shiftRate + state.declination * 0.008) * angleFactor;
+
+      if (s.cycleState !== "active") continue;
       const d = distToStorm(state.player.x, state.player.y, s);
       if (d < s.width * 0.5 + state.player.r * 0.65 && state.invuln <= 0) {
         state.player.hull -= 1;
@@ -749,19 +771,33 @@
       ctx.rotate(s.angle);
 
       const half = s.len * 0.5;
-      // Warning glow band
+      const isWarning = s.cycleState === "warning";
+      const isRecovery = s.cycleState === "recovery";
+
+      // Band glow reflects warning / active / recovery state
       const grad = ctx.createLinearGradient(0, -s.width * 0.65, 0, s.width * 0.65);
       grad.addColorStop(0, "rgba(217, 79, 79, 0)");
-      grad.addColorStop(0.5, "rgba(217, 79, 79, 0.42)");
+      grad.addColorStop(
+        0.5,
+        isWarning
+          ? "rgba(242, 193, 78, 0.24)"
+          : isRecovery
+          ? "rgba(82, 209, 196, 0.10)"
+          : "rgba(217, 79, 79, 0.45)"
+      );
       grad.addColorStop(1, "rgba(217, 79, 79, 0)");
       ctx.fillStyle = grad;
       ctx.fillRect(-half, -s.width * 0.65, s.len, s.width * 1.3);
 
       // Dashed magnetic declination core
-      ctx.strokeStyle = "rgba(255, 130, 110, 0.85)";
-      ctx.lineWidth = 3;
-      ctx.setLineDash([12, 8]);
-      ctx.lineDashOffset = -s.phase * 35;
+      ctx.strokeStyle = isWarning
+        ? "rgba(242, 193, 78, 0.85)"
+        : isRecovery
+        ? "rgba(82, 209, 196, 0.35)"
+        : "rgba(255, 130, 110, 0.9)";
+      ctx.lineWidth = isWarning ? 2 : isRecovery ? 1.5 : 3;
+      ctx.setLineDash(isWarning ? [6, 8] : [12, 8]);
+      ctx.lineDashOffset = -s.phase * (isRecovery ? 10 : 35);
       ctx.beginPath();
       ctx.moveTo(-half, 0);
       ctx.lineTo(half, 0);
@@ -769,7 +805,7 @@
       ctx.setLineDash([]);
 
       // End anchors
-      ctx.fillStyle = "#f28b78";
+      ctx.fillStyle = isWarning ? "#f2c14e" : isRecovery ? "rgba(82, 209, 196, 0.45)" : "#f28b78";
       ctx.beginPath();
       ctx.arc(-half, 0, 5, 0, Math.PI * 2);
       ctx.arc(half, 0, 5, 0, Math.PI * 2);
