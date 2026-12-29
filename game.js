@@ -6,6 +6,8 @@
 
   const W = 960;
   const H = 540;
+  const prefersReducedMotion =
+    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   // HUD elements
   const hudChart = document.getElementById("hudChart");
@@ -300,6 +302,8 @@
       active: false,
       state: "idle", // idle | selected | completed
       pulse: idx * 0.7,
+      flash: 0,
+      flashType: "", // success | invalid
       reset: { x: b.x, y: b.y, active: false, state: "idle" }
     }));
     state.cells = chart.cells.map((c, idx) => ({
@@ -409,6 +413,8 @@
         if (b.tone === p.tone && neededTone === b.tone && !state.gate.open) {
           hitAny = true;
           b.active = true;
+          b.flash = 1.0;
+          b.flashType = "success";
           state.firstHintDismissed = true;
           if (!state.activePitchSet.includes(b.tone)) {
             state.activePitchSet.push(b.tone);
@@ -434,7 +440,9 @@
             showToast(`NEXT TONE: ${nextT.label} (${nextT.name})`, 1.4);
           }
         } else if (b.tone !== p.tone && dist <= 115) {
-          // Helpful auto-hint: nudge player to matching tone
+          // Distinct invalid cue on mismatched tone
+          b.flash = 1.0;
+          b.flashType = "invalid";
           showToast(`BUOY IS TONE ${TONES[b.tone].label} — PRESS Q OR ${b.tone + 1}`, 1.2);
         }
       }
@@ -663,7 +671,8 @@
     // Buoy subtle pulse & state machine (idle | selected | completed)
     const nextTone = !state.gate.open ? state.gate.chord[state.gate.progress] : null;
     for (const b of state.buoys) {
-      b.pulse += dt * 3.0;
+      if (!prefersReducedMotion) b.pulse += dt * 3.0;
+      if (b.flash > 0) b.flash = Math.max(0, b.flash - dt * 2.5);
       if (b.active) {
         b.state = "completed";
       } else if (nextTone === b.tone || Math.hypot(b.x - state.player.x, b.y - state.player.y) <= 135) {
@@ -904,7 +913,21 @@
       const t = TONES[b.tone];
       const visualState = b.active ? "completed" : b.state === "selected" || nextTone === b.tone ? "selected" : "idle";
       ctx.save();
-      ctx.translate(b.x, b.y);
+      const jitterX =
+        !prefersReducedMotion && b.flash > 0 && b.flashType === "invalid"
+          ? Math.sin(b.flash * 38) * 4 * b.flash
+          : 0;
+      ctx.translate(b.x + jitterX, b.y);
+
+      if (b.flash > 0) {
+        ctx.beginPath();
+        ctx.arc(0, 0, b.r + (prefersReducedMotion ? 5 : 4 + (1 - b.flash) * 14), 0, Math.PI * 2);
+        ctx.strokeStyle = b.flashType === "success" ? "#f5ebd1" : "#d94f4f";
+        ctx.globalAlpha = b.flash;
+        ctx.lineWidth = b.flashType === "success" ? 3 : 3.5;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
 
       if (visualState === "selected") {
         // Selected state: bright pulsing halo ring
@@ -1076,7 +1099,7 @@
 
   function render() {
     ctx.save();
-    if (state.shake > 0) {
+    if (state.shake > 0 && !prefersReducedMotion) {
       ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
     }
 
