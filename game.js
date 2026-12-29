@@ -352,6 +352,7 @@
   }
 
   function finishChartClear() {
+    if (state.mode !== "playing") return; // Ensure only one result appears
     state.mode = "chartclear";
     clearHeldInput();
     state.rings = [];
@@ -366,7 +367,8 @@
     endOverlay.classList.add("visible");
   }
 
-  function finishGame(victory) {
+  function finishGame(victory, reason) {
+    if (state.mode !== "playing") return; // Ensure only one result appears
     state.mode = victory ? "victory" : "gameover";
     clearHeldInput();
     if (nextBtn) nextBtn.style.display = "none";
@@ -374,8 +376,8 @@
     endCrest.textContent = victory ? "✦" : "⚠";
     endTitle.textContent = victory ? "VOYAGE COMPLETE" : "RIG DISABLED";
     endMessage.textContent = victory
-      ? "Every acoustic gate aligned. Your carillon guided the fleet safely through the declination storms."
-      : "The declination storm overwhelmed your hull. Recalibrate the azimuth needle and try again.";
+      ? "Every mandatory acoustic gate aligned with hull intact. Your carillon guided the fleet safely through the declination storms."
+      : reason || "The declination storm overwhelmed your hull. Recalibrate the azimuth needle and try again.";
     endStats.textContent = `TIME: ${state.elapsed.toFixed(1)}s  •  CHIMES: ${state.chimesRung}  •  CHARTS: ${victory ? CHARTS.length : state.chartIndex + 1}/${CHARTS.length}`;
     endOverlay.classList.add("visible");
   }
@@ -652,7 +654,7 @@
         state.player.vy = Math.sin(pushA) * 260;
         if (state.player.hull <= 0) {
           updateHUD();
-          finishGame(false);
+          finishGame(false, "Failure: Shifting declination storm depleted your hull integrity.");
           return;
         }
       }
@@ -673,11 +675,14 @@
     state.gate.state = state.gate.open ? "completed" : state.gate.progress > 0 ? "selected" : "idle";
     state.goal.state = state.gate.open ? "selected" : "idle";
 
-    // Check goal lighthouse beacon
-    if (
-      state.gate.open &&
-      Math.hypot(state.goal.x - state.player.x, state.goal.y - state.player.y) < state.goal.r + state.player.r
-    ) {
+    // Final victory check: require every mandatory condition
+    const chordMatched =
+      state.activePitchSet.length === state.gate.chord.length &&
+      state.gate.chord.every((toneId, idx) => state.activePitchSet[idx] === toneId);
+    const atBeacon =
+      Math.hypot(state.goal.x - state.player.x, state.goal.y - state.player.y) < state.goal.r + state.player.r;
+
+    if (state.gate.open && chordMatched && state.player.hull > 0 && atBeacon) {
       if (state.chartIndex + 1 < CHARTS.length) {
         playChordFanfare();
         finishChartClear();
