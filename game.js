@@ -225,6 +225,24 @@
     });
   }
 
+  function playWarningCue() {
+    if (state.muted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    [330, 293.66].forEach((freq, i) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, now + i * 0.11);
+      gain.gain.setValueAtTime(0.0001, now + i * 0.11);
+      gain.gain.exponentialRampToValueAtTime(0.09, now + i * 0.11 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.11 + 0.12);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now + i * 0.11);
+      osc.stop(now + i * 0.11 + 0.14);
+    });
+  }
+
   function playStormHit() {
     if (state.muted || !audioCtx) return;
     const now = audioCtx.currentTime;
@@ -553,6 +571,7 @@
       }
       if (state.player.batA + state.player.batB <= 0.1) {
         state.player.dashLocked = true;
+        playWarningCue();
         showToast("BATTERY DEPLETED", 1.2);
       }
       if (Math.random() < 0.65) {
@@ -642,6 +661,7 @@
       } else if (s.cycleState === "recovery" && s.cycleTimer >= s.recoveryDur) {
         s.cycleState = "warning";
         s.cycleTimer = 0;
+        playWarningCue();
       }
 
       const angleFactor = s.cycleState === "active" ? 1.0 : s.cycleState === "warning" ? 0.35 : 0.15;
