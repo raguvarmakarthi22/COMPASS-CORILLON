@@ -51,10 +51,9 @@
         { x: 350, y: 270 },
         { x: 595, y: 375 }
       ],
-      storms: [
-        { cx: 485, cy: 270, len: 240, width: 48, speed: 0.22, angle: 0.45, shiftRate: 0.14 }
-      ],
-      declBase: 8
+      storms: [],
+      isStarter: true,
+      declBase: 0
     },
     {
       name: "Declination Shoals",
@@ -114,6 +113,7 @@
     muted: false,
     shake: 0,
     chimesRung: 0,
+    firstHintDismissed: false,
     dashActive: false,
     invuln: 0,
     player: {
@@ -290,6 +290,7 @@
     state.mode = "playing";
     state.elapsed = 0;
     state.chimesRung = 0;
+    state.firstHintDismissed = false;
     state.player.hull = 3;
     state.player.tone = 0;
     startOverlay.classList.remove("visible");
@@ -335,6 +336,7 @@
         if (b.tone === p.tone && neededTone === b.tone && !state.gate.open) {
           hitAny = true;
           b.active = true;
+          state.firstHintDismissed = true;
           state.gate.progress += 1;
           spawnParticles(b.x, b.y, TONES[b.tone].color, 18, 160);
           playBell(TONES[b.tone].freq * 1.25, 0.65, 0.15);
@@ -396,14 +398,20 @@
     if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 18);
     if (state.toast.timer > 0) state.toast.timer = Math.max(0, state.toast.timer - dt);
 
-    // Shifting magnetic declination
-    state.declTimer -= dt;
-    if (state.declTimer <= 0) {
-      state.declTimer = 4.2 + Math.random() * 2.2;
-      state.declTarget = (Math.random() * 2 - 1) * 42;
-      showToast("DECLINATION SHIFTING", 1.3);
+    // Shifting magnetic declination (stays calm on starter chart)
+    const chart = CHARTS[state.chartIndex];
+    if (chart.isStarter) {
+      state.declination = 0;
+      state.declTarget = 0;
+    } else {
+      state.declTimer -= dt;
+      if (state.declTimer <= 0) {
+        state.declTimer = 4.2 + Math.random() * 2.2;
+        state.declTarget = (Math.random() * 2 - 1) * 42;
+        showToast("DECLINATION SHIFTING", 1.3);
+      }
+      state.declination += (state.declTarget - state.declination) * Math.min(1, dt * 1.4);
     }
-    state.declination += (state.declTarget - state.declination) * Math.min(1, dt * 1.4);
 
     // Movement vector
     let ix = 0;
@@ -580,17 +588,32 @@
   }
 
   function drawSeaChart() {
-    // Deep nautical gradient
-    const g = ctx.createRadialGradient(W * 0.5, H * 0.48, 80, W * 0.5, H * 0.5, 640);
-    g.addColorStop(0, "#17424d");
-    g.addColorStop(0.65, "#0e2d36");
-    g.addColorStop(1, "#081b21");
+    // Low-contrast calm cartographer sea background so usable objects pop
+    const g = ctx.createRadialGradient(W * 0.48, H * 0.5, 60, W * 0.5, H * 0.5, 620);
+    g.addColorStop(0, "#102c35");
+    g.addColorStop(0.65, "#0b2028");
+    g.addColorStop(1, "#07141a");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle lat/long grid
+    // Subtle bathymetric island silhouettes in low contrast
     ctx.save();
-    ctx.strokeStyle = "rgba(212, 168, 83, 0.08)";
+    ctx.fillStyle = "rgba(18, 52, 62, 0.35)";
+    ctx.strokeStyle = "rgba(212, 168, 83, 0.06)";
+    ctx.lineWidth = 1.5;
+    [
+      { x: 170, y: 120, rx: 95, ry: 48, rot: -0.25 },
+      { x: 820, y: 425, rx: 110, ry: 54, rot: 0.2 },
+      { x: 470, y: 95, rx: 75, ry: 32, rot: 0.1 }
+    ].forEach((isl) => {
+      ctx.beginPath();
+      ctx.ellipse(isl.x, isl.y, isl.rx, isl.ry, isl.rot, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+
+    // Subtle lat/long grid
+    ctx.strokeStyle = "rgba(212, 168, 83, 0.055)";
     ctx.lineWidth = 1;
     for (let x = 80; x < W; x += 80) {
       ctx.beginPath();
@@ -605,17 +628,17 @@
       ctx.stroke();
     }
 
-    // Central compass rose rhumb lines
+    // Central compass rose rhumb lines (muted)
     ctx.translate(W * 0.5, H * 0.5);
-    ctx.strokeStyle = "rgba(212, 168, 83, 0.11)";
+    ctx.strokeStyle = "rgba(212, 168, 83, 0.07)";
     for (let i = 0; i < 16; i++) {
       const a = (i * Math.PI) / 8;
       ctx.beginPath();
       ctx.moveTo(0, 0);
-      ctx.lineTo(Math.cos(a) * 580, Math.sin(a) * 580);
+      ctx.lineTo(Math.cos(a) * 540, Math.sin(a) * 540);
       ctx.stroke();
     }
-    [110, 210, 320].forEach((rad) => {
+    [95, 185, 280].forEach((rad) => {
       ctx.beginPath();
       ctx.arc(0, 0, rad, 0, Math.PI * 2);
       ctx.stroke();
@@ -763,6 +786,23 @@
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(t.label, 0, 0.5);
+
+      // Short diegetic hint on the first interaction; disappears after success
+      if (isNext && !state.firstHintDismissed && state.chartIndex === 0 && state.gate.progress === 0) {
+        const bob = Math.sin(b.pulse * 1.3) * 3;
+        const hx = 0;
+        const hy = -b.r - 28 + bob;
+        ctx.fillStyle = "rgba(9, 25, 31, 0.92)";
+        ctx.strokeStyle = t.color;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(hx - 62, hy - 12, 124, 24, 999);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#f5ebd1";
+        ctx.font = "700 11px Segoe UI, sans-serif";
+        ctx.fillText("Press E or Click", hx, hy + 0.5);
+      }
       ctx.restore();
     }
 
