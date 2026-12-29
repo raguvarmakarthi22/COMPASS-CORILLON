@@ -4,8 +4,8 @@
   const canvas = document.getElementById("gameCanvas");
   const ctx = canvas.getContext("2d");
 
-  const W = 1000;
-  const H = 680;
+  const W = 960;
+  const H = 540;
 
   // HUD elements
   const hudChart = document.getElementById("hudChart");
@@ -15,6 +15,8 @@
   const batAEl = document.getElementById("batA");
   const batBEl = document.getElementById("batB");
   const muteBtn = document.getElementById("muteBtn");
+  const retryBarBtn = document.getElementById("retryBarBtn");
+  const pointerReadout = document.getElementById("pointerReadout");
 
   // Overlays
   const startOverlay = document.getElementById("startOverlay");
@@ -33,69 +35,69 @@
     { id: 2, label: "III", name: "Re", color: "#e87a64", freq: 587.33 }
   ];
 
-  // Handcrafted sea charts
+  // Handcrafted sea charts (960 x 540 logical space)
   const CHARTS = [
     {
       name: "Azimuth Sound",
-      start: { x: 140, y: 340 },
-      goal: { x: 880, y: 340, r: 34 },
-      gate: { x: 740, y: 120, w: 22, h: 440, chord: [0, 1, 2] },
+      start: { x: 115, y: 270 },
+      goal: { x: 855, y: 270, r: 30 },
+      gate: { x: 720, y: 80, w: 22, h: 380, chord: [0, 1, 2] },
       buoys: [
-        { x: 300, y: 190, tone: 0 },
-        { x: 460, y: 490, tone: 1 },
-        { x: 600, y: 210, tone: 2 }
+        { x: 265, y: 150, tone: 0 },
+        { x: 425, y: 390, tone: 1 },
+        { x: 575, y: 160, tone: 2 }
       ],
       cells: [
-        { x: 380, y: 340 },
-        { x: 620, y: 460 }
+        { x: 350, y: 270 },
+        { x: 595, y: 375 }
       ],
       storms: [
-        { cx: 520, cy: 340, len: 290, width: 52, speed: 0.22, angle: 0.45, shiftRate: 0.14 }
+        { cx: 485, cy: 270, len: 240, width: 48, speed: 0.22, angle: 0.45, shiftRate: 0.14 }
       ],
       declBase: 8
     },
     {
       name: "Declination Shoals",
-      start: { x: 125, y: 520 },
-      goal: { x: 875, y: 170, r: 34 },
-      gate: { x: 735, y: 80, w: 22, h: 520, chord: [1, 0, 2, 1] },
+      start: { x: 110, y: 410 },
+      goal: { x: 855, y: 155, r: 30 },
+      gate: { x: 715, y: 65, w: 22, h: 410, chord: [1, 0, 2, 1] },
       buoys: [
-        { x: 260, y: 200, tone: 1 },
-        { x: 410, y: 470, tone: 0 },
-        { x: 560, y: 190, tone: 2 },
-        { x: 620, y: 500, tone: 1 }
+        { x: 245, y: 160, tone: 1 },
+        { x: 390, y: 390, tone: 0 },
+        { x: 535, y: 150, tone: 2 },
+        { x: 595, y: 400, tone: 1 }
       ],
       cells: [
-        { x: 340, y: 320 },
-        { x: 520, y: 350 },
-        { x: 680, y: 260 }
+        { x: 320, y: 260 },
+        { x: 500, y: 280 },
+        { x: 645, y: 215 }
       ],
       storms: [
-        { cx: 360, cy: 340, len: 240, width: 48, speed: 0.35, angle: 1.1, shiftRate: 0.22 },
-        { cx: 590, cy: 360, len: 270, width: 50, speed: -0.32, angle: -0.4, shiftRate: -0.18 }
+        { cx: 345, cy: 275, len: 205, width: 44, speed: 0.35, angle: 1.1, shiftRate: 0.22 },
+        { cx: 565, cy: 290, len: 220, width: 46, speed: -0.32, angle: -0.4, shiftRate: -0.18 }
       ],
       declBase: 19
     },
     {
       name: "Maelstrom Meridian",
-      start: { x: 120, y: 340 },
-      goal: { x: 885, y: 340, r: 34 },
-      gate: { x: 760, y: 80, w: 22, h: 520, chord: [2, 0, 1, 2] },
+      start: { x: 105, y: 270 },
+      goal: { x: 860, y: 270, r: 30 },
+      gate: { x: 735, y: 65, w: 22, h: 410, chord: [2, 0, 1, 2] },
       buoys: [
-        { x: 270, y: 150, tone: 2 },
-        { x: 430, y: 530, tone: 0 },
-        { x: 570, y: 165, tone: 1 },
-        { x: 650, y: 495, tone: 2 }
+        { x: 255, y: 130, tone: 2 },
+        { x: 405, y: 415, tone: 0 },
+        { x: 545, y: 135, tone: 1 },
+        { x: 625, y: 395, tone: 2 }
       ],
       cells: [
-        { x: 330, y: 340 },
-        { x: 510, y: 340 },
-        { x: 680, y: 340 }
+        { x: 315, y: 270 },
+        { x: 485, y: 270 },
+        { x: 650, y: 270 }
       ],
       storms: [
-        { cx: 350, cy: 250, len: 240, width: 46, speed: 0.45, angle: 0.3, shiftRate: 0.28 },
-        { cx: 520, cy: 430, len: 250, width: 46, speed: -0.48, angle: 1.2, shiftRate: -0.25 },
-        { cx: 640, cy: 280, len: 230, width: 44, speed: 0.4, angle: -0.9, shiftRate: 0.3 }
+        { cx: 335, cy: 205, len: 195, width: 42, speed: 0.45, angle: 0.3, shiftRate: 0.28 },
+        { cx: 495, cy: 345, len: 205, width: 42, speed: -0.48, angle: 1.2, shiftRate: -0.25 },
+        { cx: 615, cy: 225, len: 190, width: 40, speed: 0.4, angle: -0.9, shiftRate: 0.3 }
       ],
       declBase: 31
     }
@@ -938,13 +940,33 @@
     keys.delete(e.code);
   });
 
-  canvas.addEventListener("mousemove", (e) => {
+  // Map client pointer coordinates into logical 960 x 540 canvas space
+  function mapClientToCanvas(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
-    pointer.x = ((e.clientX - rect.left) / rect.width) * W;
-    pointer.y = ((e.clientY - rect.top) / rect.height) * H;
+    const scaleX = rect.width > 0 ? W / rect.width : 1;
+    const scaleY = rect.height > 0 ? H / rect.height : 1;
+    return {
+      x: Math.max(0, Math.min(W, (clientX - rect.left) * scaleX)),
+      y: Math.max(0, Math.min(H, (clientY - rect.top) * scaleY))
+    };
+  }
+
+  canvas.addEventListener("mousemove", (e) => {
+    const pt = mapClientToCanvas(e.clientX, e.clientY);
+    pointer.x = pt.x;
+    pointer.y = pt.y;
+    if (pointerReadout) {
+      pointerReadout.textContent = `XY: ${Math.round(pt.x)}, ${Math.round(pt.y)}`;
+    }
   });
 
   canvas.addEventListener("mousedown", (e) => {
+    const pt = mapClientToCanvas(e.clientX, e.clientY);
+    pointer.x = pt.x;
+    pointer.y = pt.y;
+    if (pointerReadout) {
+      pointerReadout.textContent = `XY: ${Math.round(pt.x)}, ${Math.round(pt.y)}`;
+    }
     if (state.mode !== "playing") return;
     if (e.button === 0) ringCarillon();
     if (e.button === 2) state.player.tone = (state.player.tone + 1) % TONES.length;
@@ -954,6 +976,16 @@
 
   startBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", startGame);
+  if (retryBarBtn) {
+    retryBarBtn.addEventListener("click", () => {
+      ensureAudio();
+      if (state.mode === "playing") {
+        loadChart(state.chartIndex);
+      } else {
+        startGame();
+      }
+    });
+  }
 
   muteBtn.addEventListener("click", () => {
     state.muted = !state.muted;
