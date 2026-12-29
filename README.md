@@ -27,3 +27,15 @@ Guided starter stage with calm seas (`storms: []`, declination `0°`) and a 960�
 | **Winning Sequence** | Strike **I** `(265, 150)` → **II** `(425, 390)` → **III** `(575, 160)` within chord window, then sail to beacon `(855, 270)` | Matching `[0, 1, 2]` to the gate engraving unlocks the acoustic gate with golden particles and chord fanfare; entering the beacon advances cleanly to Chart 2. |
 
 *Note: Syntax check (`node --check game.js`) and deterministic interaction/corner-mapping checks passed with no blockers. Automated Chrome DevTools console inspection could not connect because remote debugging was not enabled on this machine.*
+
+## L1 → L2 Sequence Verification Results
+
+| Check | Scope | Result |
+| --- | --- | --- |
+| **Syntax & Single Loop** | `node --check game.js`, `requestAnimationFrame` count | **PASS** — 0 syntax errors; 1 entry rAF call (`line 1340`), 1 recursive tick (`line 1335`). |
+| **L1 → L2 Config Separation** | `CHARTS[0]` vs `CHARTS[1].limits` | **PASS** — L1: chord `[0,1,2]`, `5.5s` window, `0` storms, `48%/s` drain. L2: chord `[1,0,2,1]`, `4.6s` window, `2` 3-phase storms, `56%/s` drain. |
+| **Keyboard & Pointer Parity** | `actionRingCarillon`, `actionCycleTone`, `actionSelectTone` | **PASS** — `E`/`Enter` = Left-Click, `Q` = Right-Click, `1-3` = Tone Dock Click; `e.repeat` ignored. |
+| **Boundary Cases** | Corner mapping at `1x` & `0.5x`, out-of-bounds clamping | **PASS** — `(960,540)` mapped accurately; `(-50,-50)` → `(0,0)`; `(+999,+999)` → `(960,540)`. |
+| **Failure & Single Result** | Storm hull depletion (`hull <= 0`) + guard `state.mode !== "playing"` | **PASS** — Shows exact reason `"Failure: Shifting declination storm depleted your hull integrity."`; duplicate results blocked. |
+| **Three Restarts** | `R` / **RETRY CHART** / **SAIL AGAIN** | **PASS** — 3/3 resets restore initial positions, `batA/batB = 100%`, `activePitchSet = []`, `cycleState = "warning"` without adding extra loops. |
+| **Unrun Checks** | Live interactive Chrome DevTools session | **UNRUN** — Chrome remote debugging (`DevToolsActivePort`) not enabled on this host. |
