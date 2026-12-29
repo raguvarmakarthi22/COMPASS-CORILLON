@@ -39,3 +39,13 @@ Guided starter stage with calm seas (`storms: []`, declination `0°`) and a 960�
 | **Failure & Single Result** | Storm hull depletion (`hull <= 0`) + guard `state.mode !== "playing"` | **PASS** — Shows exact reason `"Failure: Shifting declination storm depleted your hull integrity."`; duplicate results blocked. |
 | **Three Restarts** | `R` / **RETRY CHART** / **SAIL AGAIN** | **PASS** — 3/3 resets restore initial positions, `batA/batB = 100%`, `activePitchSet = []`, `cycleState = "warning"` without adding extra loops. |
 | **Unrun Checks** | Live interactive Chrome DevTools session | **UNRUN** — Chrome remote debugging (`DevToolsActivePort`) not enabled on this host. |
+
+## Static Release Notes
+
+- **Relative paths**: `index.html` references `style.css` and `game.js` via relative paths with zero build step or external dependencies.
+- **Debug overlays removed**: Removed the live `XY` pointer coordinate readout pill from the release footer.
+- **Winning Steps**:
+  - **Level 1 (`Azimuth Sound`)**: Sail near **Buoy I** (`1`), **Buoy II** (`2`), **Buoy III** (`3`) and press `E` or Left-Click within the `5.5s` chord window to unlock the acoustic gate, then sail into the beacon. Click **NEXT CHART**.
+  - **Level 2 (`Declination Shoals`)**: Use short dashes (`Shift`/`Space`) during storm `warning`/`recovery` windows, collect cyan dynamo cells to refill the dual battery gauge, strike **II → I → III → II** within `4.6s`, and reach the beacon with hull intact.
+- **AI Assistance & Team Changes**: Built iteratively with Antigravity AI coding assistance (canvas architecture, 960×540 responsive layout, pointer bounding-rect mapping, Level 1/2 rule separation, 3-phase declination storms, Web Audio cues, reduced-motion support, and verification docs).
+- **Open Issues**: Live browser visual/console inspection via Chrome DevTools remains unrun on this host because remote debugging is disabled.

@@ -19,7 +19,6 @@
   const batBEl = document.getElementById("batB");
   const muteBtn = document.getElementById("muteBtn");
   const retryBarBtn = document.getElementById("retryBarBtn");
-  const pointerReadout = document.getElementById("pointerReadout");
 
   // Overlays
   const startOverlay = document.getElementById("startOverlay");
@@ -1259,18 +1258,12 @@
     const pt = mapClientToCanvas(e.clientX, e.clientY);
     pointer.x = pt.x;
     pointer.y = pt.y;
-    if (pointerReadout) {
-      pointerReadout.textContent = `XY: ${Math.round(pt.x)}, ${Math.round(pt.y)}`;
-    }
   });
 
   canvas.addEventListener("mousedown", (e) => {
     const pt = mapClientToCanvas(e.clientX, e.clientY);
     pointer.x = pt.x;
     pointer.y = pt.y;
-    if (pointerReadout) {
-      pointerReadout.textContent = `XY: ${Math.round(pt.x)}, ${Math.round(pt.y)}`;
-    }
     if (state.mode !== "playing") return;
     if (e.button === 0) {
       const dockTone = getToneDockHit(pt.x, pt.y);
