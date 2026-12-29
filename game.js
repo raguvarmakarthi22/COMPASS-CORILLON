@@ -1,0 +1,976 @@
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  const W = 1000;
+  const H = 680;
+
+  // HUD elements
+  const hudChart = document.getElementById("hudChart");
+  const hudHull = document.getElementById("hudHull");
+  const hudDecl = document.getElementById("hudDecl");
+  const hudChord = document.getElementById("hudChord");
+  const batAEl = document.getElementById("batA");
+  const batBEl = document.getElementById("batB");
+  const muteBtn = document.getElementById("muteBtn");
+
+  // Overlays
+  const startOverlay = document.getElementById("startOverlay");
+  const endOverlay = document.getElementById("endOverlay");
+  const startBtn = document.getElementById("startBtn");
+  const restartBtn = document.getElementById("restartBtn");
+  const endCrest = document.getElementById("endCrest");
+  const endTitle = document.getElementById("endTitle");
+  const endMessage = document.getElementById("endMessage");
+  const endStats = document.getElementById("endStats");
+
+  // Harmonic tone palette (I = Gold, II = Teal, III = Coral)
+  const TONES = [
+    { id: 0, label: "I", name: "Sol", color: "#f2c14e", freq: 392.0 },
+    { id: 1, label: "II", name: "Si", color: "#52d1c4", freq: 493.88 },
+    { id: 2, label: "III", name: "Re", color: "#e87a64", freq: 587.33 }
+  ];
+
+  // Handcrafted sea charts
+  const CHARTS = [
+    {
+      name: "Azimuth Sound",
+      start: { x: 140, y: 340 },
+      goal: { x: 880, y: 340, r: 34 },
+      gate: { x: 740, y: 120, w: 22, h: 440, chord: [0, 1, 2] },
+      buoys: [
+        { x: 300, y: 190, tone: 0 },
+        { x: 460, y: 490, tone: 1 },
+        { x: 600, y: 210, tone: 2 }
+      ],
+      cells: [
+        { x: 380, y: 340 },
+        { x: 620, y: 460 }
+      ],
+      storms: [
+        { cx: 520, cy: 340, len: 290, width: 52, speed: 0.22, angle: 0.45, shiftRate: 0.14 }
+      ],
+      declBase: 8
+    },
+    {
+      name: "Declination Shoals",
+      start: { x: 125, y: 520 },
+      goal: { x: 875, y: 170, r: 34 },
+      gate: { x: 735, y: 80, w: 22, h: 520, chord: [1, 0, 2, 1] },
+      buoys: [
+        { x: 260, y: 200, tone: 1 },
+        { x: 410, y: 470, tone: 0 },
+        { x: 560, y: 190, tone: 2 },
+        { x: 620, y: 500, tone: 1 }
+      ],
+      cells: [
+        { x: 340, y: 320 },
+        { x: 520, y: 350 },
+        { x: 680, y: 260 }
+      ],
+      storms: [
+        { cx: 360, cy: 340, len: 240, width: 48, speed: 0.35, angle: 1.1, shiftRate: 0.22 },
+        { cx: 590, cy: 360, len: 270, width: 50, speed: -0.32, angle: -0.4, shiftRate: -0.18 }
+      ],
+      declBase: 19
+    },
+    {
+      name: "Maelstrom Meridian",
+      start: { x: 120, y: 340 },
+      goal: { x: 885, y: 340, r: 34 },
+      gate: { x: 760, y: 80, w: 22, h: 520, chord: [2, 0, 1, 2] },
+      buoys: [
+        { x: 270, y: 150, tone: 2 },
+        { x: 430, y: 530, tone: 0 },
+        { x: 570, y: 165, tone: 1 },
+        { x: 650, y: 495, tone: 2 }
+      ],
+      cells: [
+        { x: 330, y: 340 },
+        { x: 510, y: 340 },
+        { x: 680, y: 340 }
+      ],
+      storms: [
+        { cx: 350, cy: 250, len: 240, width: 46, speed: 0.45, angle: 0.3, shiftRate: 0.28 },
+        { cx: 520, cy: 430, len: 250, width: 46, speed: -0.48, angle: 1.2, shiftRate: -0.25 },
+        { cx: 640, cy: 280, len: 230, width: 44, speed: 0.4, angle: -0.9, shiftRate: 0.3 }
+      ],
+      declBase: 31
+    }
+  ];
+
+  // Game state
+  const state = {
+    mode: "title", // title | playing | victory | gameover
+    chartIndex: 0,
+    elapsed: 0,
+    declination: 0,
+    declTarget: 0,
+    declTimer: 0,
+    muted: false,
+    shake: 0,
+    chimesRung: 0,
+    dashActive: false,
+    invuln: 0,
+    player: {
+      x: 140,
+      y: 340,
+      vx: 0,
+      vy: 0,
+      angle: 0,
+      r: 16,
+      tone: 0,
+      hull: 3,
+      batA: 100,
+      batB: 100,
+      dashLocked: false
+    },
+    gate: {
+      x: 740,
+      y: 120,
+      w: 22,
+      h: 440,
+      chord: [0, 1, 2],
+      progress: 0,
+      open: false,
+      openAnim: 0
+    },
+    goal: { x: 880, y: 340, r: 34 },
+    buoys: [],
+    cells: [],
+    storms: [],
+    rings: [],
+    particles: [],
+    toast: { text: "", timer: 0 }
+  };
+
+  // Input state
+  const keys = new Set();
+  const pointer = { x: W / 2, y: H / 2 };
+
+  // Web Audio synthesizer (lazy init on user gesture)
+  let audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+
+  function playBell(freq, duration = 0.55, volume = 0.14) {
+    if (state.muted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const overtone = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(freq, now);
+    overtone.type = "sine";
+    overtone.frequency.setValueAtTime(freq * 2.01, now);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(volume, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    osc.connect(gain);
+    overtone.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    osc.start(now);
+    overtone.start(now);
+    osc.stop(now + duration + 0.02);
+    overtone.stop(now + duration + 0.02);
+  }
+
+  function playChordFanfare() {
+    if (state.muted || !audioCtx) return;
+    TONES.forEach((t, idx) => {
+      setTimeout(() => playBell(t.freq, 0.75, 0.12), idx * 90);
+    });
+  }
+
+  function playStormHit() {
+    if (state.muted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(110, now);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 0.25);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.3);
+  }
+
+  function showToast(text, duration = 1.6) {
+    state.toast.text = text;
+    state.toast.timer = duration;
+  }
+
+  function spawnParticles(x, y, color, count = 14, speed = 130) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = (0.35 + Math.random() * 0.85) * speed;
+      state.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * s,
+        vy: Math.sin(a) * s,
+        life: 0.45 + Math.random() * 0.4,
+        maxLife: 0.85,
+        r: 2 + Math.random() * 3,
+        color
+      });
+    }
+  }
+
+  function loadChart(index) {
+    const chart = CHARTS[index];
+    state.chartIndex = index;
+    state.player.x = chart.start.x;
+    state.player.y = chart.start.y;
+    state.player.vx = 0;
+    state.player.vy = 0;
+    state.player.angle = 0;
+    state.player.batA = 100;
+    state.player.batB = 100;
+    state.player.dashLocked = false;
+    state.invuln = 0.8;
+
+    state.goal = { ...chart.goal };
+    state.gate = {
+      ...chart.gate,
+      chord: [...chart.gate.chord],
+      progress: 0,
+      open: false,
+      openAnim: 0
+    };
+    state.buoys = chart.buoys.map((b) => ({
+      x: b.x,
+      y: b.y,
+      tone: b.tone,
+      r: 22,
+      active: false,
+      pulse: Math.random() * Math.PI * 2
+    }));
+    state.cells = chart.cells.map((c) => ({
+      x: c.x,
+      y: c.y,
+      r: 13,
+      taken: false,
+      respawn: 0
+    }));
+    state.storms = chart.storms.map((s) => ({
+      ...s,
+      phase: Math.random() * Math.PI * 2
+    }));
+
+    state.declination = chart.declBase;
+    state.declTarget = chart.declBase;
+    state.declTimer = 4.5;
+    state.rings = [];
+    state.particles = [];
+    showToast(`CHART ${index + 1}: ${chart.name.toUpperCase()}`, 2.0);
+    updateHUD();
+  }
+
+  function startGame() {
+    ensureAudio();
+    state.mode = "playing";
+    state.elapsed = 0;
+    state.chimesRung = 0;
+    state.player.hull = 3;
+    state.player.tone = 0;
+    startOverlay.classList.remove("visible");
+    endOverlay.classList.remove("visible");
+    loadChart(0);
+    playChordFanfare();
+  }
+
+  function finishGame(victory) {
+    state.mode = victory ? "victory" : "gameover";
+    endCrest.textContent = victory ? "✦" : "⚠";
+    endTitle.textContent = victory ? "VOYAGE COMPLETE" : "RIG DISABLED";
+    endMessage.textContent = victory
+      ? "Every acoustic gate aligned. Your carillon guided the fleet safely through the declination storms."
+      : "The declination storm overwhelmed your hull. Recalibrate the azimuth needle and try again.";
+    endStats.textContent = `TIME: ${state.elapsed.toFixed(1)}s  •  CHIMES: ${state.chimesRung}  •  CHARTS: ${victory ? CHARTS.length : state.chartIndex + 1}/${CHARTS.length}`;
+    endOverlay.classList.add("visible");
+  }
+
+  function ringCarillon() {
+    if (state.mode !== "playing") return;
+    ensureAudio();
+    const p = state.player;
+    const toneObj = TONES[p.tone];
+    state.chimesRung += 1;
+
+    playBell(toneObj.freq, 0.55, 0.16);
+    state.rings.push({
+      x: p.x,
+      y: p.y,
+      r: 14,
+      maxR: 135,
+      color: toneObj.color,
+      alpha: 0.95
+    });
+
+    // Check nearby resonator buoys
+    const neededTone = !state.gate.open ? state.gate.chord[state.gate.progress] : null;
+    let hitAny = false;
+    for (const b of state.buoys) {
+      const dist = Math.hypot(b.x - p.x, b.y - p.y);
+      if (dist <= 135) {
+        if (b.tone === p.tone && neededTone === b.tone && !state.gate.open) {
+          hitAny = true;
+          b.active = true;
+          state.gate.progress += 1;
+          spawnParticles(b.x, b.y, TONES[b.tone].color, 18, 160);
+          playBell(TONES[b.tone].freq * 1.25, 0.65, 0.15);
+          if (state.gate.progress >= state.gate.chord.length) {
+            state.gate.open = true;
+            showToast("ACOUSTIC GATE UNLOCKED", 2.0);
+            playChordFanfare();
+            spawnParticles(state.gate.x + state.gate.w / 2, H / 2, "#f2cf7e", 34, 210);
+          } else {
+            const nextT = TONES[state.gate.chord[state.gate.progress]];
+            showToast(`NEXT TONE: ${nextT.label} (${nextT.name})`, 1.4);
+          }
+        } else if (b.tone !== p.tone && dist <= 115) {
+          // Helpful auto-hint: nudge player to matching tone
+          showToast(`BUOY IS TONE ${TONES[b.tone].label} — PRESS Q OR ${b.tone + 1}`, 1.2);
+        }
+      }
+    }
+    if (!hitAny && !state.gate.open) {
+      spawnParticles(p.x, p.y, toneObj.color, 6, 80);
+    }
+    updateHUD();
+  }
+
+  function updateHUD() {
+    hudChart.textContent = `${state.chartIndex + 1} / ${CHARTS.length}`;
+    hudDecl.textContent = `${Math.round(state.declination)}°`;
+    hudChord.textContent = `${state.gate.progress} / ${state.gate.chord.length}`;
+
+    const pips = hudHull.querySelectorAll(".pip");
+    pips.forEach((pip, i) => {
+      pip.classList.toggle("active", i < state.player.hull);
+    });
+
+    batAEl.style.width = `${Math.max(0, Math.min(100, state.player.batA))}%`;
+    batBEl.style.width = `${Math.max(0, Math.min(100, state.player.batB))}%`;
+    batAEl.classList.toggle("low", state.player.batA < 25);
+    batBEl.classList.toggle("low", state.player.batB < 25);
+  }
+
+  // Collision helper: point to rotated storm segment
+  function distToStorm(px, py, storm) {
+    const cos = Math.cos(storm.angle);
+    const sin = Math.sin(storm.angle);
+    const half = storm.len * 0.5;
+    const dx = px - storm.cx;
+    const dy = py - storm.cy;
+    const localX = dx * cos + dy * sin;
+    const localY = -dx * sin + dy * cos;
+    const clampedX = Math.max(-half, Math.min(half, localX));
+    return Math.hypot(localX - clampedX, localY);
+  }
+
+  function update(dt) {
+    if (state.mode !== "playing") return;
+
+    state.elapsed += dt;
+    if (state.invuln > 0) state.invuln = Math.max(0, state.invuln - dt);
+    if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 18);
+    if (state.toast.timer > 0) state.toast.timer = Math.max(0, state.toast.timer - dt);
+
+    // Shifting magnetic declination
+    state.declTimer -= dt;
+    if (state.declTimer <= 0) {
+      state.declTimer = 4.2 + Math.random() * 2.2;
+      state.declTarget = (Math.random() * 2 - 1) * 42;
+      showToast("DECLINATION SHIFTING", 1.3);
+    }
+    state.declination += (state.declTarget - state.declination) * Math.min(1, dt * 1.4);
+
+    // Movement vector
+    let ix = 0;
+    let iy = 0;
+    if (keys.has("KeyW") || keys.has("ArrowUp")) iy -= 1;
+    if (keys.has("KeyS") || keys.has("ArrowDown")) iy += 1;
+    if (keys.has("KeyA") || keys.has("ArrowLeft")) ix -= 1;
+    if (keys.has("KeyD") || keys.has("ArrowRight")) ix += 1;
+    const mag = Math.hypot(ix, iy);
+    if (mag > 0) {
+      ix /= mag;
+      iy /= mag;
+    }
+
+    // Dual battery gauge & high-speed dash
+    const wantsDash = (keys.has("ShiftLeft") || keys.has("ShiftRight") || keys.has("Space")) && mag > 0;
+    const totalBat = state.player.batA + state.player.batB;
+    if (state.player.dashLocked && totalBat >= 45) {
+      state.player.dashLocked = false;
+    }
+    state.dashActive = wantsDash && !state.player.dashLocked && totalBat > 0.5;
+
+    if (state.dashActive) {
+      let drain = 48 * dt;
+      if (state.player.batA > 0) {
+        const take = Math.min(state.player.batA, drain);
+        state.player.batA -= take;
+        drain -= take;
+      }
+      if (drain > 0 && state.player.batB > 0) {
+        state.player.batB = Math.max(0, state.player.batB - drain);
+      }
+      if (state.player.batA + state.player.batB <= 0.1) {
+        state.player.dashLocked = true;
+        showToast("BATTERY DEPLETED", 1.2);
+      }
+      if (Math.random() < 0.65) {
+        spawnParticles(state.player.x, state.player.y, "#52d1c4", 1, 55);
+      }
+    } else {
+      // Passive recharge: Cell B refills first, then Cell A
+      const recharge = 16 * dt;
+      if (state.player.batB < 100) {
+        state.player.batB = Math.min(100, state.player.batB + recharge);
+      } else if (state.player.batA < 100) {
+        state.player.batA = Math.min(100, state.player.batA + recharge);
+      }
+    }
+
+    const baseSpeed = state.dashActive ? 410 : 215;
+    state.player.vx += (ix * baseSpeed - state.player.vx) * Math.min(1, dt * 10);
+    state.player.vy += (iy * baseSpeed - state.player.vy) * Math.min(1, dt * 10);
+    state.player.x += state.player.vx * dt;
+    state.player.y += state.player.vy * dt;
+
+    // Keep within sea chart bounds
+    const pad = 28;
+    state.player.x = Math.max(pad, Math.min(W - pad, state.player.x));
+    state.player.y = Math.max(66, Math.min(H - pad, state.player.y));
+
+    // Gate collision when closed
+    if (!state.gate.open) {
+      const gx = state.gate.x;
+      const gy = state.gate.y;
+      const gw = state.gate.w;
+      const gh = state.gate.h;
+      const pr = state.player.r;
+      if (
+        state.player.x + pr > gx &&
+        state.player.x - pr < gx + gw &&
+        state.player.y + pr > gy &&
+        state.player.y - pr < gy + gh
+      ) {
+        if (state.player.x < gx + gw / 2) {
+          state.player.x = gx - pr;
+        } else {
+          state.player.x = gx + gw + pr;
+        }
+        state.player.vx *= -0.25;
+      }
+    } else {
+      state.gate.openAnim = Math.min(1, state.gate.openAnim + dt * 2.2);
+    }
+
+    // Rotate azimuth needle toward movement or pointer
+    if (mag > 0.1) {
+      state.player.angle = Math.atan2(state.player.vy, state.player.vx);
+    } else {
+      state.player.angle = Math.atan2(pointer.y - state.player.y, pointer.x - state.player.x);
+    }
+
+    // Collect battery cells
+    for (const c of state.cells) {
+      if (c.taken) {
+        c.respawn -= dt;
+        if (c.respawn <= 0) c.taken = false;
+        continue;
+      }
+      if (Math.hypot(c.x - state.player.x, c.y - state.player.y) < c.r + state.player.r + 4) {
+        c.taken = true;
+        c.respawn = 9.0;
+        state.player.batA = Math.min(100, state.player.batA + 55);
+        state.player.batB = Math.min(100, state.player.batB + 55);
+        state.player.dashLocked = false;
+        playBell(659.25, 0.28, 0.1);
+        spawnParticles(c.x, c.y, "#52d1c4", 12, 110);
+      }
+    }
+
+    // Update shifting declination storms
+    for (const s of state.storms) {
+      s.phase += dt * s.speed;
+      s.angle += dt * (s.shiftRate + state.declination * 0.008);
+      const d = distToStorm(state.player.x, state.player.y, s);
+      if (d < s.width * 0.5 + state.player.r * 0.65 && state.invuln <= 0) {
+        state.player.hull -= 1;
+        state.invuln = 1.15;
+        state.shake = 10;
+        state.player.batA = Math.max(0, state.player.batA - 22);
+        playStormHit();
+        spawnParticles(state.player.x, state.player.y, "#d94f4f", 20, 175);
+        // Push outward
+        const pushA = Math.atan2(state.player.y - s.cy, state.player.x - s.cx);
+        state.player.vx = Math.cos(pushA) * 260;
+        state.player.vy = Math.sin(pushA) * 260;
+        if (state.player.hull <= 0) {
+          updateHUD();
+          finishGame(false);
+          return;
+        }
+      }
+    }
+
+    // Buoy subtle pulse
+    for (const b of state.buoys) {
+      b.pulse += dt * 3.0;
+    }
+
+    // Check goal lighthouse beacon
+    if (
+      state.gate.open &&
+      Math.hypot(state.goal.x - state.player.x, state.goal.y - state.player.y) < state.goal.r + state.player.r
+    ) {
+      if (state.chartIndex + 1 < CHARTS.length) {
+        playChordFanfare();
+        loadChart(state.chartIndex + 1);
+      } else {
+        playChordFanfare();
+        finishGame(true);
+        return;
+      }
+    }
+
+    // Expanding acoustic rings
+    for (let i = state.rings.length - 1; i >= 0; i--) {
+      const r = state.rings[i];
+      r.r += 260 * dt;
+      r.alpha = 1 - r.r / r.maxR;
+      if (r.r >= r.maxR) state.rings.splice(i, 1);
+    }
+
+    // Particles
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const pt = state.particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vx *= 0.94;
+      pt.vy *= 0.94;
+      pt.life -= dt;
+      if (pt.life <= 0) state.particles.splice(i, 1);
+    }
+
+    updateHUD();
+  }
+
+  function drawSeaChart() {
+    // Deep nautical gradient
+    const g = ctx.createRadialGradient(W * 0.5, H * 0.48, 80, W * 0.5, H * 0.5, 640);
+    g.addColorStop(0, "#17424d");
+    g.addColorStop(0.65, "#0e2d36");
+    g.addColorStop(1, "#081b21");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle lat/long grid
+    ctx.save();
+    ctx.strokeStyle = "rgba(212, 168, 83, 0.08)";
+    ctx.lineWidth = 1;
+    for (let x = 80; x < W; x += 80) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, H);
+      ctx.stroke();
+    }
+    for (let y = 80; y < H; y += 80) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(W, y);
+      ctx.stroke();
+    }
+
+    // Central compass rose rhumb lines
+    ctx.translate(W * 0.5, H * 0.5);
+    ctx.strokeStyle = "rgba(212, 168, 83, 0.11)";
+    for (let i = 0; i < 16; i++) {
+      const a = (i * Math.PI) / 8;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * 580, Math.sin(a) * 580);
+      ctx.stroke();
+    }
+    [110, 210, 320].forEach((rad) => {
+      ctx.beginPath();
+      ctx.arc(0, 0, rad, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
+
+  function drawStorms() {
+    for (const s of state.storms) {
+      ctx.save();
+      ctx.translate(s.cx, s.cy);
+      ctx.rotate(s.angle);
+
+      const half = s.len * 0.5;
+      // Warning glow band
+      const grad = ctx.createLinearGradient(0, -s.width * 0.65, 0, s.width * 0.65);
+      grad.addColorStop(0, "rgba(217, 79, 79, 0)");
+      grad.addColorStop(0.5, "rgba(217, 79, 79, 0.42)");
+      grad.addColorStop(1, "rgba(217, 79, 79, 0)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(-half, -s.width * 0.65, s.len, s.width * 1.3);
+
+      // Dashed magnetic declination core
+      ctx.strokeStyle = "rgba(255, 130, 110, 0.85)";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([12, 8]);
+      ctx.lineDashOffset = -s.phase * 35;
+      ctx.beginPath();
+      ctx.moveTo(-half, 0);
+      ctx.lineTo(half, 0);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // End anchors
+      ctx.fillStyle = "#f28b78";
+      ctx.beginPath();
+      ctx.arc(-half, 0, 5, 0, Math.PI * 2);
+      ctx.arc(half, 0, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
+  function drawGate() {
+    const gt = state.gate;
+    const gap = gt.openAnim * (gt.h * 0.46);
+    const halfH = gt.h * 0.5;
+    const midY = gt.y + halfH;
+
+    ctx.save();
+    ctx.fillStyle = gt.open ? "rgba(82, 209, 196, 0.28)" : "rgba(212, 168, 83, 0.28)";
+    ctx.strokeStyle = gt.open ? "#52d1c4" : "#f2cf7e";
+    ctx.lineWidth = 2;
+
+    // Upper gate leaf
+    ctx.fillRect(gt.x, gt.y, gt.w, Math.max(0, halfH - gap));
+    ctx.strokeRect(gt.x, gt.y, gt.w, Math.max(0, halfH - gap));
+
+    // Lower gate leaf
+    const lowerY = midY + gap;
+    ctx.fillRect(gt.x, lowerY, gt.w, Math.max(0, gt.y + gt.h - lowerY));
+    ctx.strokeRect(gt.x, lowerY, gt.w, Math.max(0, gt.y + gt.h - lowerY));
+
+    // Chord slot pips drawn along the gate
+    const slotSpacing = 38;
+    const startY = midY - ((gt.chord.length - 1) * slotSpacing) / 2;
+    gt.chord.forEach((toneId, idx) => {
+      const sy = startY + idx * slotSpacing;
+      const lit = idx < gt.progress || gt.open;
+      ctx.beginPath();
+      ctx.arc(gt.x + gt.w / 2, sy, 12, 0, Math.PI * 2);
+      ctx.fillStyle = lit ? TONES[toneId].color : "rgba(8, 24, 30, 0.9)";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = TONES[toneId].color;
+      ctx.stroke();
+
+      ctx.fillStyle = lit ? "#0b1b20" : TONES[toneId].color;
+      ctx.font = "bold 11px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(TONES[toneId].label, gt.x + gt.w / 2, sy + 0.5);
+    });
+    ctx.restore();
+  }
+
+  function drawGoal() {
+    const g = state.goal;
+    const unlocked = state.gate.open;
+    const pulse = 1 + Math.sin(state.elapsed * 4) * 0.08;
+    ctx.save();
+    ctx.translate(g.x, g.y);
+
+    ctx.beginPath();
+    ctx.arc(0, 0, g.r * pulse, 0, Math.PI * 2);
+    ctx.fillStyle = unlocked ? "rgba(242, 207, 126, 0.25)" : "rgba(212, 168, 83, 0.08)";
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = unlocked ? "#f2cf7e" : "rgba(212, 168, 83, 0.45)";
+    ctx.stroke();
+
+    // Compass star beacon
+    ctx.fillStyle = unlocked ? "#f2cf7e" : "rgba(212, 168, 83, 0.5)";
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const r = i % 2 === 0 ? 15 : 6;
+      const a = (i * Math.PI) / 4 + state.elapsed * (unlocked ? 0.9 : 0.2);
+      if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawBuoysAndCells() {
+    const nextTone = !state.gate.open ? state.gate.chord[state.gate.progress] : null;
+    for (const b of state.buoys) {
+      const t = TONES[b.tone];
+      const isNext = nextTone === b.tone;
+      ctx.save();
+      ctx.translate(b.x, b.y);
+
+      if (isNext) {
+        ctx.beginPath();
+        ctx.arc(0, 0, b.r + 8 + Math.sin(b.pulse) * 4, 0, Math.PI * 2);
+        ctx.strokeStyle = t.color;
+        ctx.globalAlpha = 0.45;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      ctx.beginPath();
+      ctx.arc(0, 0, b.r, 0, Math.PI * 2);
+      ctx.fillStyle = b.active ? t.color : "rgba(10, 28, 35, 0.88)";
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = t.color;
+      ctx.stroke();
+
+      ctx.fillStyle = b.active ? "#0b1b20" : t.color;
+      ctx.font = "bold 13px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(t.label, 0, 0.5);
+      ctx.restore();
+    }
+
+    // Battery Dynamo Cells
+    for (const c of state.cells) {
+      if (c.taken) continue;
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.rotate(Math.PI / 4);
+      ctx.fillStyle = "rgba(82, 209, 196, 0.2)";
+      ctx.strokeStyle = "#52d1c4";
+      ctx.lineWidth = 2;
+      ctx.fillRect(-9, -9, 18, 18);
+      ctx.strokeRect(-9, -9, 18, 18);
+      ctx.fillStyle = "#f2cf7e";
+      ctx.fillRect(-3, -3, 6, 6);
+      ctx.restore();
+    }
+  }
+
+  function drawPlayer() {
+    const p = state.player;
+    const t = TONES[p.tone];
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    if (state.invuln > 0 && Math.floor(state.invuln * 14) % 2 === 0) {
+      ctx.globalAlpha = 0.45;
+    }
+
+    // Active tone aura ring
+    ctx.beginPath();
+    ctx.arc(0, 0, p.r + 7, 0, Math.PI * 2);
+    ctx.strokeStyle = t.color;
+    ctx.lineWidth = state.dashActive ? 3 : 1.5;
+    ctx.globalAlpha *= 0.8;
+    ctx.stroke();
+    ctx.globalAlpha = state.invuln > 0 && Math.floor(state.invuln * 14) % 2 === 0 ? 0.45 : 1;
+
+    ctx.rotate(p.angle);
+
+    // Azimuth needle carillon rig
+    ctx.beginPath();
+    ctx.moveTo(22, 0);
+    ctx.lineTo(-14, -12);
+    ctx.lineTo(-7, 0);
+    ctx.lineTo(-14, 12);
+    ctx.closePath();
+    ctx.fillStyle = "#f5ebd1";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#d4a853";
+    ctx.stroke();
+
+    // Inner brass carillon bell core
+    ctx.beginPath();
+    ctx.arc(-1, 0, 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = t.color;
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function drawToneDock() {
+    // Compact bottom-center harmonic tone selector
+    const dockW = 240;
+    const dockH = 38;
+    const dx = (W - dockW) / 2;
+    const dy = H - dockH - 14;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(8, 24, 30, 0.82)";
+    ctx.strokeStyle = "rgba(212, 168, 83, 0.45)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(dx, dy, dockW, dockH, 999);
+    ctx.fill();
+    ctx.stroke();
+
+    TONES.forEach((t, idx) => {
+      const cx = dx + 45 + idx * 75;
+      const cy = dy + dockH / 2;
+      const selected = state.player.tone === idx;
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, selected ? 13 : 10, 0, Math.PI * 2);
+      ctx.fillStyle = selected ? t.color : "rgba(255,255,255,0.06)";
+      ctx.fill();
+      ctx.strokeStyle = t.color;
+      ctx.lineWidth = selected ? 2.5 : 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = selected ? "#0b1b20" : t.color;
+      ctx.font = "bold 11px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(t.label, cx, cy + 0.5);
+    });
+    ctx.restore();
+  }
+
+  function render() {
+    ctx.save();
+    if (state.shake > 0) {
+      ctx.translate((Math.random() - 0.5) * state.shake, (Math.random() - 0.5) * state.shake);
+    }
+
+    drawSeaChart();
+    drawStorms();
+    drawGate();
+    drawGoal();
+    drawBuoysAndCells();
+
+    // Expanding acoustic rings
+    for (const r of state.rings) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+      ctx.strokeStyle = r.color;
+      ctx.globalAlpha = Math.max(0, r.alpha);
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    drawPlayer();
+
+    // Particles
+    for (const pt of state.particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    drawToneDock();
+
+    // Floating status toast
+    if (state.toast.timer > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, state.toast.timer);
+      ctx.font = "700 13px Segoe UI, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#f2cf7e";
+      ctx.fillText(state.toast.text, W / 2, 74);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  // Event listeners
+  window.addEventListener("keydown", (e) => {
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+      e.preventDefault();
+    }
+    keys.add(e.code);
+    if (e.code === "KeyE" || e.code === "Enter") {
+      if (state.mode === "playing") ringCarillon();
+    } else if (e.code === "KeyQ") {
+      state.player.tone = (state.player.tone + 1) % TONES.length;
+      playBell(TONES[state.player.tone].freq, 0.2, 0.08);
+    } else if (e.code === "Digit1") {
+      state.player.tone = 0;
+    } else if (e.code === "Digit2") {
+      state.player.tone = 1;
+    } else if (e.code === "Digit3") {
+      state.player.tone = 2;
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    keys.delete(e.code);
+  });
+
+  canvas.addEventListener("mousemove", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    pointer.x = ((e.clientX - rect.left) / rect.width) * W;
+    pointer.y = ((e.clientY - rect.top) / rect.height) * H;
+  });
+
+  canvas.addEventListener("mousedown", (e) => {
+    if (state.mode !== "playing") return;
+    if (e.button === 0) ringCarillon();
+    if (e.button === 2) state.player.tone = (state.player.tone + 1) % TONES.length;
+  });
+
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  startBtn.addEventListener("click", startGame);
+  restartBtn.addEventListener("click", startGame);
+
+  muteBtn.addEventListener("click", () => {
+    state.muted = !state.muted;
+    muteBtn.textContent = state.muted ? "🔇" : "🔊";
+  });
+
+  // Single requestAnimationFrame loop
+  let lastTime = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+
+  // Initial chart preview behind start overlay
+  loadChart(0);
+  requestAnimationFrame(loop);
+})();

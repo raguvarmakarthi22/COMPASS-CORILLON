@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Compass Carillon</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <div id="stage-frame">
+      <canvas id="gameCanvas" width="1000" height="680" aria-label="Compass Carillon game canvas"></canvas>
+
+      <!-- Minimal top HUD strip -->
+      <header id="hud" aria-live="polite">
+        <div class="hud-group">
+          <div class="hud-pill">
+            <span class="label">CHART</span>
+            <span id="hudChart" class="value">1 / 3</span>
+          </div>
+          <div class="hud-pill">
+            <span class="label">HULL</span>
+            <span id="hudHull" class="hull-pips">
+              <i class="pip active"></i>
+              <i class="pip active"></i>
+              <i class="pip active"></i>
+            </span>
+          </div>
+        </div>
+
+        <div class="hud-group battery-cluster" title="Dual Battery Gauge (drains during Dash)">
+          <div class="battery-cell">
+            <span class="cell-label">CELL α</span>
+            <div class="battery-track"><div id="batA" class="battery-fill"></div></div>
+          </div>
+          <div class="battery-cell">
+            <span class="cell-label">CELL β</span>
+            <div class="battery-track"><div id="batB" class="battery-fill"></div></div>
+          </div>
+        </div>
+
+        <div class="hud-group">
+          <div class="hud-pill">
+            <span class="label">DECLINATION</span>
+            <span id="hudDecl" class="value">0°</span>
+          </div>
+          <div class="hud-pill">
+            <span class="label">CHORD</span>
+            <span id="hudChord" class="value">0 / 3</span>
+          </div>
+          <button id="muteBtn" class="icon-btn" type="button" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
+        </div>
+      </header>
+
+      <!-- Start / Title Overlay -->
+      <div id="startOverlay" class="overlay visible">
+        <div class="card">
+          <div class="crest">✦</div>
+          <h1>COMPASS CARILLON</h1>
+          <p class="subtitle">
+            Pilot your azimuth needle rig across the cartographer sea. Ring harmonic chords to unlock acoustic gates before shifting declination storms close the route.
+          </p>
+          <div class="controls-grid">
+            <div><kbd>W A S D</kbd> / <kbd>Arrows</kbd><span>Navigate</span></div>
+            <div><kbd>Shift</kbd> / <kbd>Space</kbd><span>High-Speed Dash</span></div>
+            <div><kbd>E</kbd> / <kbd>Click</kbd><span>Ring Carillon</span></div>
+            <div><kbd>Q</kbd> / <kbd>1–3</kbd><span>Switch Tone</span></div>
+          </div>
+          <button id="startBtn" class="primary-btn" type="button">START VOYAGE</button>
+        </div>
+      </div>
+
+      <!-- End / Stage Clear Overlay -->
+      <div id="endOverlay" class="overlay">
+        <div class="card">
+          <div id="endCrest" class="crest">✧</div>
+          <h2 id="endTitle">CHART COMPLETE</h2>
+          <p id="endMessage" class="subtitle"></p>
+          <div id="endStats" class="stats-row"></div>
+          <button id="restartBtn" class="primary-btn" type="button">SAIL AGAIN</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
