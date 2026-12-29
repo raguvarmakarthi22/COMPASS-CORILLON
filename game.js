@@ -997,28 +997,71 @@
     ctx.restore();
   }
 
+  // Shared action handlers so keyboard & pointer produce identical effects
+  function actionRingCarillon() {
+    ringCarillon();
+  }
+
+  function actionCycleTone() {
+    if (state.mode !== "playing") return;
+    ensureAudio();
+    state.player.tone = (state.player.tone + 1) % TONES.length;
+    playBell(TONES[state.player.tone].freq, 0.2, 0.08);
+  }
+
+  function actionSelectTone(index) {
+    if (index < 0 || index >= TONES.length) return;
+    ensureAudio();
+    state.player.tone = index;
+    playBell(TONES[index].freq, 0.2, 0.08);
+  }
+
+  // Hit-test bottom-center tone dock circles in logical 960x540 space
+  function getToneDockHit(px, py) {
+    const dockW = 240;
+    const dockH = 38;
+    const dx = (W - dockW) / 2;
+    const dy = H - dockH - 14;
+    for (let idx = 0; idx < TONES.length; idx++) {
+      const cx = dx + 45 + idx * 75;
+      const cy = dy + dockH / 2;
+      if (Math.hypot(px - cx, py - cy) <= 18) return idx;
+    }
+    return -1;
+  }
+
   // Event listeners
   window.addEventListener("keydown", (e) => {
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
       e.preventDefault();
     }
     keys.add(e.code);
+    if (e.repeat) return; // One press = one action
     if (e.code === "KeyE" || e.code === "Enter") {
-      if (state.mode === "playing") ringCarillon();
+      actionRingCarillon();
     } else if (e.code === "KeyQ") {
-      state.player.tone = (state.player.tone + 1) % TONES.length;
-      playBell(TONES[state.player.tone].freq, 0.2, 0.08);
+      actionCycleTone();
     } else if (e.code === "Digit1") {
-      state.player.tone = 0;
+      actionSelectTone(0);
     } else if (e.code === "Digit2") {
-      state.player.tone = 1;
+      actionSelectTone(1);
     } else if (e.code === "Digit3") {
-      state.player.tone = 2;
+      actionSelectTone(2);
     }
   });
 
   window.addEventListener("keyup", (e) => {
     keys.delete(e.code);
+  });
+
+  // Clear held input whenever window loses focus or tab is hidden
+  function clearHeldInput() {
+    keys.clear();
+    state.dashActive = false;
+  }
+  window.addEventListener("blur", clearHeldInput);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) clearHeldInput();
   });
 
   // Map client pointer coordinates into logical 960 x 540 canvas space
@@ -1049,8 +1092,13 @@
       pointerReadout.textContent = `XY: ${Math.round(pt.x)}, ${Math.round(pt.y)}`;
     }
     if (state.mode !== "playing") return;
-    if (e.button === 0) ringCarillon();
-    if (e.button === 2) state.player.tone = (state.player.tone + 1) % TONES.length;
+    if (e.button === 0) {
+      const dockTone = getToneDockHit(pt.x, pt.y);
+      if (dockTone !== -1) actionSelectTone(dockTone);
+      else actionRingCarillon();
+    } else if (e.button === 2) {
+      actionCycleTone();
+    }
   });
 
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
