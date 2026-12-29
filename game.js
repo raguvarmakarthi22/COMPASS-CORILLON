@@ -37,6 +37,22 @@
     { id: 2, label: "III", name: "Re", color: "#e87a64", freq: 587.33 }
   ];
 
+  // Separate constraint configuration applied ONLY to Level 2 (Chart index 1)
+  const LEVEL_2_RULES = {
+    chordWindow: 4.2,
+    dashDrainPerSec: 60,
+    stormDrainOnHit: 32
+  };
+
+  function getActiveRules() {
+    if (state.chartIndex === 1) return LEVEL_2_RULES;
+    return {
+      chordWindow: 5.5,
+      dashDrainPerSec: 48,
+      stormDrainOnHit: 22
+    };
+  }
+
   // Handcrafted sea charts (960 x 540 logical space)
   const CHARTS = [
     {
@@ -300,6 +316,7 @@
     state.declination = chart.declBase;
     state.declTarget = chart.declBase;
     state.declTimer = 4.5;
+    state.chordWindow = getActiveRules().chordWindow;
     state.chordTimer = 0;
     state.activePitchSet = [];
     state.rings = [];
@@ -503,7 +520,7 @@
     state.dashActive = wantsDash && !state.player.dashLocked && totalBat > 0.5;
 
     if (state.dashActive) {
-      let drain = 48 * dt;
+      let drain = getActiveRules().dashDrainPerSec * dt;
       if (state.player.batA > 0) {
         const take = Math.min(state.player.batA, drain);
         state.player.batA -= take;
@@ -598,7 +615,7 @@
         state.player.hull -= 1;
         state.invuln = 1.15;
         state.shake = 10;
-        state.player.batA = Math.max(0, state.player.batA - 22);
+        state.player.batA = Math.max(0, state.player.batA - getActiveRules().stormDrainOnHit);
         playStormHit();
         spawnParticles(state.player.x, state.player.y, "#d94f4f", 20, 175);
         // Push outward
