@@ -37,19 +37,16 @@
     { id: 2, label: "III", name: "Re", color: "#e87a64", freq: 587.33 }
   ];
 
-  // Separate constraint configuration applied ONLY to Level 2 (Chart index 1)
-  const LEVEL_2_RULES = {
-    chordWindow: 4.2,
-    dashDrainPerSec: 60,
-    stormDrainOnHit: 32
-  };
-
   function getActiveRules() {
-    if (state.chartIndex === 1) return LEVEL_2_RULES;
+    const chart = CHARTS[state.chartIndex];
+    if (chart && chart.limits) return chart.limits;
     return {
       chordWindow: 5.5,
       dashDrainPerSec: 48,
-      stormDrainOnHit: 22
+      stormDrainOnHit: 22,
+      warningDur: 1.4,
+      activeDur: 3.2,
+      recoveryDur: 2.2
     };
   }
 
@@ -93,7 +90,15 @@
         { cx: 345, cy: 275, len: 205, width: 44, speed: 0.35, angle: 1.1, shiftRate: 0.22 },
         { cx: 565, cy: 290, len: 220, width: 46, speed: -0.32, angle: -0.4, shiftRate: -0.18 }
       ],
-      declBase: 19
+      declBase: 19,
+      limits: {
+        chordWindow: 4.6,
+        dashDrainPerSec: 56,
+        stormDrainOnHit: 28,
+        warningDur: 1.5,
+        activeDur: 3.0,
+        recoveryDur: 2.4
+      }
     },
     {
       name: "Maelstrom Meridian",
@@ -308,15 +313,16 @@
       state: "idle", // idle | selected | completed
       reset: { x: c.x, y: c.y, taken: false, respawn: 0, state: "idle" }
     }));
+    const rules = getActiveRules();
     state.storms = chart.storms.map((s, idx) => ({
       ...s,
       phase: 0,
       baseAngle: s.angle,
       cycleState: "warning", // warning -> active -> recovery
       cycleTimer: idx * 0.4,
-      warningDur: 1.4,
-      activeDur: 3.2,
-      recoveryDur: 2.2
+      warningDur: rules.warningDur,
+      activeDur: rules.activeDur,
+      recoveryDur: rules.recoveryDur
     }));
 
     state.declination = chart.declBase;
