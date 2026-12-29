@@ -1093,6 +1093,13 @@
       actionSelectTone(1);
     } else if (e.code === "Digit3") {
       actionSelectTone(2);
+    } else if (e.code === "KeyR") {
+      ensureAudio();
+      if (state.mode === "playing") {
+        loadChart(state.chartIndex);
+      } else {
+        startGame();
+      }
     }
   });
 
