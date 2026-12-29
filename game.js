@@ -248,28 +248,44 @@
     state.player.dashLocked = false;
     state.invuln = 0.8;
 
-    state.goal = { ...chart.goal };
+    state.goal = {
+      ...chart.goal,
+      shape: "star",
+      state: "idle",
+      reset: { x: chart.goal.x, y: chart.goal.y, r: chart.goal.r, state: "idle" }
+    };
     state.gate = {
       ...chart.gate,
+      shape: "rect",
       chord: [...chart.gate.chord],
       progress: 0,
       open: false,
-      openAnim: 0
+      openAnim: 0,
+      state: "idle",
+      reset: { x: chart.gate.x, y: chart.gate.y, w: chart.gate.w, h: chart.gate.h, progress: 0, open: false, openAnim: 0, state: "idle" }
     };
-    state.buoys = chart.buoys.map((b) => ({
+    state.buoys = chart.buoys.map((b, idx) => ({
+      id: `buoy-${idx + 1}`,
       x: b.x,
       y: b.y,
+      shape: "circle",
       tone: b.tone,
       r: 22,
       active: false,
-      pulse: Math.random() * Math.PI * 2
+      state: "idle", // idle | selected | completed
+      pulse: idx * 0.7,
+      reset: { x: b.x, y: b.y, active: false, state: "idle" }
     }));
-    state.cells = chart.cells.map((c) => ({
+    state.cells = chart.cells.map((c, idx) => ({
+      id: `cell-${idx + 1}`,
       x: c.x,
       y: c.y,
+      shape: "diamond",
       r: 13,
       taken: false,
-      respawn: 0
+      respawn: 0,
+      state: "idle", // idle | selected | completed
+      reset: { x: c.x, y: c.y, taken: false, respawn: 0, state: "idle" }
     }));
     state.storms = chart.storms.map((s) => ({
       ...s,
@@ -545,10 +561,20 @@
       }
     }
 
-    // Buoy subtle pulse
+    // Buoy subtle pulse & state machine (idle | selected | completed)
+    const nextTone = !state.gate.open ? state.gate.chord[state.gate.progress] : null;
     for (const b of state.buoys) {
       b.pulse += dt * 3.0;
+      if (b.active) {
+        b.state = "completed";
+      } else if (nextTone === b.tone || Math.hypot(b.x - state.player.x, b.y - state.player.y) <= 135) {
+        b.state = "selected";
+      } else {
+        b.state = "idle";
+      }
     }
+    state.gate.state = state.gate.open ? "completed" : state.gate.progress > 0 ? "selected" : "idle";
+    state.goal.state = state.gate.open ? "selected" : "idle";
 
     // Check goal lighthouse beacon
     if (
@@ -759,36 +785,51 @@
     const nextTone = !state.gate.open ? state.gate.chord[state.gate.progress] : null;
     for (const b of state.buoys) {
       const t = TONES[b.tone];
-      const isNext = nextTone === b.tone;
+      const visualState = b.active ? "completed" : b.state === "selected" || nextTone === b.tone ? "selected" : "idle";
       ctx.save();
       ctx.translate(b.x, b.y);
 
-      if (isNext) {
+      if (visualState === "selected") {
+        // Selected state: bright pulsing halo ring
         ctx.beginPath();
-        ctx.arc(0, 0, b.r + 8 + Math.sin(b.pulse) * 4, 0, Math.PI * 2);
+        ctx.arc(0, 0, b.r + 9 + Math.sin(b.pulse) * 4, 0, Math.PI * 2);
         ctx.strokeStyle = t.color;
+        ctx.globalAlpha = 0.65;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      } else if (visualState === "completed") {
+        // Completed state: crisp double brass halo
+        ctx.beginPath();
+        ctx.arc(0, 0, b.r + 6, 0, Math.PI * 2);
+        ctx.strokeStyle = "#f5ebd1";
         ctx.globalAlpha = 0.45;
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 1.5;
         ctx.stroke();
         ctx.globalAlpha = 1;
       }
 
       ctx.beginPath();
-      ctx.arc(0, 0, b.r, 0, Math.PI * 2);
-      ctx.fillStyle = b.active ? t.color : "rgba(10, 28, 35, 0.88)";
+      ctx.arc(0, 0, visualState === "selected" ? b.r + 2 : b.r, 0, Math.PI * 2);
+      ctx.fillStyle =
+        visualState === "completed"
+          ? t.color
+          : visualState === "selected"
+          ? "rgba(22, 52, 62, 0.96)"
+          : "rgba(10, 28, 35, 0.78)";
       ctx.fill();
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = t.color;
+      ctx.lineWidth = visualState === "selected" ? 3 : 2;
+      ctx.strokeStyle = visualState === "idle" ? "rgba(212, 168, 83, 0.45)" : t.color;
       ctx.stroke();
 
-      ctx.fillStyle = b.active ? "#0b1b20" : t.color;
+      ctx.fillStyle = visualState === "completed" ? "#0b1b20" : t.color;
       ctx.font = "bold 13px Segoe UI, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(t.label, 0, 0.5);
+      ctx.fillText(visualState === "completed" ? "✓" : t.label, 0, 0.5);
 
       // Short diegetic hint on the first interaction; disappears after success
-      if (isNext && !state.firstHintDismissed && state.chartIndex === 0 && state.gate.progress === 0) {
+      if (nextTone === b.tone && !state.firstHintDismissed && state.chartIndex === 0 && state.gate.progress === 0) {
         const bob = Math.sin(b.pulse * 1.3) * 3;
         const hx = 0;
         const hy = -b.r - 28 + bob;
