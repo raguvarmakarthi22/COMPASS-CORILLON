@@ -12,6 +12,7 @@
   const hudHull = document.getElementById("hudHull");
   const hudDecl = document.getElementById("hudDecl");
   const hudChord = document.getElementById("hudChord");
+  const hudTime = document.getElementById("hudTime");
   const batAEl = document.getElementById("batA");
   const batBEl = document.getElementById("batB");
   const muteBtn = document.getElementById("muteBtn");
@@ -398,6 +399,7 @@
     hudChart.textContent = `${state.chartIndex + 1} / ${CHARTS.length}`;
     hudDecl.textContent = `${Math.round(state.declination)}°`;
     hudChord.textContent = `${state.gate.progress} / ${state.gate.chord.length}`;
+    if (hudTime) hudTime.textContent = `${state.elapsed.toFixed(1)}s`;
 
     const pips = hudHull.querySelectorAll(".pip");
     pips.forEach((pip, i) => {
